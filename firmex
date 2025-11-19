@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hodnocení Studentských Firem (Firestore Real-time)</title>
+    <!-- Načtení Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Načtení fontu Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Definice tmavších zelených odstínů */
+        :root {
+            --color-primary: #059669; /* Tmavší zelená pro akcenty a text */
+            --color-secondary: #10B981; /* Střední zelená pro pozadí hlavičky a tlačítek */
+            --color-light-bg: #f0fff4; /* Velmi světle zelená pro pozadí */
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--color-light-bg);
+        }
+        .green-bg {
+            background-color: var(--color-secondary);
+        }
+        .text-green {
+            color: var(--color-primary);
+        }
+        .border-green {
+            border-color: var(--color-primary);
+        }
+        /* Přechod pro lepší vizuální efekt */
+        .vote-button {
+            transition: all 0.15s ease-in-out;
+            background-image: linear-gradient(180deg, #10B981 0%, #059669 100%);
+        }
+        .vote-button:hover:not(:disabled) {
+            background-image: linear-gradient(180deg, #059669 0%, #047857 100%);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 sm:p-8">
+
+    <div class="max-w-4xl w-full">
+        <!-- Hlavička -->
+        <header class="text-center mb-10 p-6 green-bg text-white rounded-xl shadow-xl">
+            <h1 class="text-4xl font-extrabold mb-2">Hodnocení Studentských Firem</h1>
+            <p class="text-xl font-medium">SSZ Planá - Soutěž studentských projektů (Real-time)</p>
+        </header>
+
+        <!-- Hlavní obsah - Nástěnka a Hlasování -->
+        <main class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- Leaderboard - 2/3 šířky na desktopu -->
+            <section id="leaderboard" class="lg:col-span-2 bg-white p-6 rounded-xl shadow-xl border-t-4 border-green">
+                <h2 class="text-3xl font-bold text-green mb-4 flex items-center">
+                    <svg class="w-8 h-8 mr-2 text-yellow-500" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-8.707l-3-3a1 1 0 00-1.414 0l-3 3a1 1 0 001.414 1.414L9 9.414V14a1 1 0 102 0V9.414l1.293 1.293a1 1 0 001.414-1.414z" clip-rule="evenodd"></path></svg>
+                    Aktuální Pořadí (Real-time)
+                </h2>
+                
+                <div id="leaderboard-list" class="space-y-3">
+                    <div class="text-center p-4 text-gray-500 italic">Připojování k databázi...</div>
+                </div>
+
+                <div id="leading-firm" class="mt-6 p-4 bg-yellow-50 border-l-4 border-yellow-500 rounded-lg">
+                    <p class="font-semibold text-lg">Vede: <span id="leading-firm-name" class="font-bold text-yellow-700">...</span> s <span id="leading-firm-score" class="font-bold text-yellow-700">0</span> body!</p>
+                </div>
+            </section>
+
+            <!-- Hlasování - 1/3 šířky na desktopu -->
+            <section id="voting-panel" class="lg:col-span-1 bg-white p-6 rounded-xl shadow-xl border-t-4 border-green">
+                <h2 class="text-3xl font-bold text-green mb-4 flex items-center">
+                    <svg class="w-8 h-8 mr-2 text-green-600" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM18 8a2 2 0 11-4 0 2 2 0 014 0zM14 15a4 4 0 00-8 0v3h8v-3zM6 8a2 2 0 11-4 0 2 2 0 014 0zM16 18v-3a5.972 5.972 0 00-.75-2.906A3.005 3.005 0 0119 15v3h-3zM4.75 12.094A5.972 5.972 0 004 15v3H1v-3a3 3 0 013.75-2.906zM10 9a3 3 0 00-3 3v2h6v-2a3 3 0 00-3-3z"></path></svg>
+                    Hlasujte!
+                </h2>
+                
+                <div id="vote-message" class="mb-4 p-3 rounded-lg text-sm text-center bg-blue-100 text-blue-700">
+                    Čekání na připojení...
+                </div>
+
+                <div id="vote-options" class="space-y-3 hidden">
+                    <!-- Možnosti hlasování se načtou dynamicky -->
+                </div>
+                
+            </section>
+        </main>
+
+        <!-- Patka a Informace o tvůrcích -->
+        <footer class="mt-12 pt-6 border-t border-green-300 text-center text-gray-600">
+            <p class="text-md font-semibold mb-2">Ve spolupráci s JA Czech</p>
+            <p class="text-sm">
+                Vytvořili studenti SSZ Planá pro hodnocení studentských firem:
+                <br>
+                <span class="font-medium text-green-700">Aleš Krofta, Michal Vališ, Toni Ivanov</span>
+            </p>
+            <p class="text-xs mt-4">Váš ID: <span id="user-id-display" class="font-mono text-gray-400">Načítání...</span></p>
+            <p class="text-xs mt-1 text-green-700 font-bold">Tato verze používá Google Firestore pro reálný čas.</p>
+        </footer>
+    </div>
+
+    <!-- Firebase SDK a Hlavní Logika -->
+    <script type="module">
+        // Importy Firebase modulů
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, onSnapshot, collection, runTransaction, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Vypnutí Firebase logování pro čistější konzoli
+        // setLogLevel('error'); - Tato funkce zde způsobovala chybu SyntaxError
+        
+        // Globální proměnné pro Firebase a UI
+        let db = null;
+        let auth = null;
+        let userId = 'Neznámý';
+        let votedFirm = null; // Uloží název firmy, pro kterou uživatel hlasoval
+        let isAuthReady = false;
+
+        // Seznam firem (zdroj pravdy pro inicializaci)
+        const FIRMS = ["Ručně a s láskou", "TreeArt", "natural joy", "DAVODA Company"];
+        const APP_ID = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // Elementy DOM
+        const leaderboardList = document.getElementById('leaderboard-list');
+        const voteMessage = document.getElementById('vote-message');
+        const voteOptions = document.getElementById('vote-options');
+        const userIdDisplay = document.getElementById('user-id-display');
+        const leadingFirmName = document.getElementById('leading-firm-name');
+        const leadingFirmScore = document.getElementById('leading-firm-score');
+
+        // Firestore cesty
+        const VOTE_STATUS_PATH = `/artifacts/${APP_ID}/users/`;
+        const SCORES_DOC_PATH = `/artifacts/${APP_ID}/public/data/scores/current`;
+
+        /**
+         * Inicializuje Firebase, ověří uživatele a nastaví posluchače.
+         */
+        async function initializeFirebase() {
+            try {
+                const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+                
+                if (Object.keys(firebaseConfig).length === 0) {
+                    throw new Error("Chyba konfigurace: Konfigurace Firebase je prázdná.");
+                }
+
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                // Přihlášení uživatele
+                const token = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+                if (token) {
+                    await signInWithCustomToken(auth, token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                // Posluchač pro stav ověření (zajistí, že máme UID)
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        userIdDisplay.textContent = userId;
+                        isAuthReady = true;
+                        
+                        // Po ověření načteme stav hlasování a spustíme real-time žebříček
+                        checkVoteStatus();
+                        setupRealtimeLeaderboard();
+                    } else {
+                        // Mělo by být pokryto anonymním přihlášením
+                        userIdDisplay.textContent = 'NEPŘIHLÁŠEN';
+                        isAuthReady = false;
+                        voteMessage.textContent = 'Chyba ověření. Zkuste obnovit.';
+                    }
+                });
+
+            } catch (error) {
+                console.error("Chyba při inicializaci Firebase:", error);
+                leaderboardList.innerHTML = `<div class="p-4 text-red-600 bg-red-100 rounded">FATÁLNÍ CHYBA: Nelze se připojit k Firebase. Zkontrolujte konfiguraci.</div>`;
+                voteMessage.textContent = 'Chyba připojení k databázi.';
+            }
+        }
+
+        /**
+         * Renderuje tlačítka pro hlasování.
+         */
+        function renderVotingButtons() {
+            voteOptions.innerHTML = '';
+            FIRMS.forEach(firm => {
+                const button = document.createElement('button');
+                button.textContent = firm;
+                button.className = 'vote-button w-full py-3 px-4 text-white font-bold rounded-lg shadow-md hover:shadow-lg transition duration-150 transform hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed';
+                button.onclick = () => handleVote(firm, button);
+                voteOptions.appendChild(button);
+            });
+            voteOptions.classList.remove('hidden');
+        }
+
+        /**
+         * Kontroluje, zda uživatel již hlasoval, a aktualizuje stav panelu.
+         */
+        async function checkVoteStatus() {
+            if (!isAuthReady || !db) return;
+
+            const userDocRef = doc(db, VOTE_STATUS_PATH, userId);
+            voteMessage.textContent = 'Kontrola stavu hlasování...';
+
+            try {
+                const userDocSnap = await getDoc(userDocRef);
+                
+                if (userDocSnap.exists() && userDocSnap.data().votedFirm) {
+                    votedFirm = userDocSnap.data().votedFirm;
+                    // Již hlasoval
+                    voteMessage.className = 'mb-4 p-3 rounded-lg text-sm text-center bg-green-100 text-green-700 font-semibold';
+                    voteMessage.innerHTML = `Děkujeme! Váš hlas byl započítán pro firmu: <span class="font-bold">${votedFirm}</span>. Můžete hlasovat jen jednou.`;
+                    voteOptions.classList.add('hidden');
+                } else {
+                    // Ještě nehlasoval
+                    votedFirm = null;
+                    voteMessage.className = 'mb-4 p-3 rounded-lg text-sm text-center bg-blue-100 text-blue-700';
+                    voteMessage.textContent = 'Vyberte jednu firmu, které chcete dát svůj hlas (hlasovat můžete jen jednou!).';
+                    renderVotingButtons();
+                }
+            } catch (error) {
+                console.error("Chyba při kontrole stavu hlasování:", error);
+                voteMessage.className = 'mb-4 p-3 rounded-lg text-sm text-center bg-red-100 text-red-700';
+                voteMessage.textContent = 'Chyba při načítání vašeho stavu hlasování.';
+                voteOptions.classList.add('hidden');
+            }
+        }
+
+        /**
+         * Nastaví real-time posluchače na žebříček skóre.
+         */
+        function setupRealtimeLeaderboard() {
+            if (!isAuthReady || !db) return;
+            
+            const scoresDocRef = doc(db, SCORES_DOC_PATH);
+
+            onSnapshot(scoresDocRef, (docSnapshot) => {
+                if (!docSnapshot.exists()) {
+                    // Pokud dokument neexistuje, inicializujeme ho
+                    initializeScoresDocument();
+                    return;
+                }
+
+                const scores = docSnapshot.data().scores || {};
+                renderLeaderboard(scores);
+
+            }, (error) => {
+                console.error("Chyba při naslouchání na real-time aktualizace:", error);
+                leaderboardList.innerHTML = `<div class="p-4 text-red-600 bg-red-100 rounded">Chyba real-time aktualizace dat.</div>`;
+            });
+        }
+
+        /**
+         * Inicializuje hlavní dokument skóre (pouze pokud neexistuje).
+         */
+        async function initializeScoresDocument() {
+            const initialScores = FIRMS.reduce((acc, firm) => ({ ...acc, [firm]: 0 }), {});
+            try {
+                // Použijeme setDoc s merge: true, aby se vytvořil, pokud neexistuje,
+                // ale zachovaly se případné jiné pole (i když zde nejsou).
+                await setDoc(doc(db, SCORES_DOC_PATH), { scores: initialScores }, { merge: true });
+                console.log("Dokument skóre inicializován.");
+            } catch (e) {
+                console.error("Chyba při inicializaci dokumentu skóre:", e);
+            }
+        }
+
+        /**
+         * Renderuje Leaderboard na základě dat ze Firestore.
+         * @param {object} scores - Objekt skóre {firma: pocet_hlasu}.
+         */
+        function renderLeaderboard(scores) {
+            // Zajistíme, že jsou zobrazeny všechny firmy, i ty s 0 body
+            const fullScores = FIRMS.reduce((acc, firm) => ({ ...acc, [firm]: scores[firm] || 0 }), {});
+            
+            // Převod na pole pro snadné řazení
+            const sortedFirms = Object.entries(fullScores)
+                .map(([name, score]) => ({ name, score }))
+                .sort((a, b) => b.score - a.score); // Seřadit sestupně
+
+            // Renderování Leaderboardu
+            leaderboardList.innerHTML = '';
+            let maxScore = -1;
+            let leaderName = 'nikdo';
+            
+            if (sortedFirms.length > 0) {
+                maxScore = sortedFirms[0].score;
+                const leaders = sortedFirms.filter(f => f.score === maxScore);
+                leaderName = leaders.map(l => l.name).join(' a ');
+            }
+
+            leadingFirmName.textContent = leaderName;
+            leadingFirmScore.textContent = maxScore >= 0 ? maxScore : 0;
+
+            sortedFirms.forEach((firm, index) => {
+                const isLeader = firm.score === maxScore && firm.score > 0;
+                const rank = index + 1;
+                
+                let icon = '';
+                let bgColor = 'bg-gray-50';
+                let textColor = 'text-gray-800';
+                let badge = '';
+
+                // Styly pro 1. místo
+                if (rank === 1 && isLeader) {
+                    icon = `<svg class="w-6 h-6 text-yellow-500 mr-2" fill="currentColor" viewBox="0 0 20 20"><path d="M10 1a.5.5 0 0 1 .5.5v1.5a.5.5 0 0 1-1 0V1.5A.5.5 0 0 1 10 1zm0 18a.5.5 0 0 1-.5-.5v-1.5a.5.5 0 0 1 1 0v1.5a.5.5 0 0 1-.5.5zM3 10a.5.5 0 0 1 .5-.5h1.5a.5.5 0 0 1 0 1H3.5A.5.5 0 0 1 3 10zm14 0a.5.5 0 0 1-.5.5h-1.5a.5.5 0 0 1 0-1h1.5a.5.5 0 0 1 .5.5zM6.5 4.5a.5.5 0 0 1 .354.146l1.06 1.06a.5.5 0 1 1-.708.708L6.146 5.354a.5.5 0 0 1 .354-.854zM13.5 4.5a.5.5 0 0 1 .854.354l-1.06 1.06a.5.5 0 1 1-.708-.708l1.06-1.06zm-7 11a.5.5 0 0 1-.854.354l-1.06-1.06a.5.5 0 1 1 .708-.708l1.06 1.06zm7 1a.5.5 0 0 1-.354-.854l1.06-1.06a.5.5 0 1 1 .708.708l-1.06 1.06zM10 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM10 7a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"/></svg>`;
+                    bgColor = 'bg-yellow-100 border-yellow-500';
+                    textColor = 'text-yellow-800';
+                    badge = `<span class="ml-auto text-xs font-bold text-yellow-800 bg-yellow-300 px-2 py-0.5 rounded-full">VEDE</span>`;
+                } else if (rank === 2) {
+                    bgColor = 'bg-gray-200 border-gray-400';
+                } else if (rank === 3) {
+                    bgColor = 'bg-amber-100 border-amber-400';
+                } else {
+                    bgColor = 'bg-gray-100 border-gray-300';
+                }
+
+                const item = `
+                    <div class="flex items-center p-4 ${bgColor} rounded-lg shadow-sm border-l-8 border-green-700">
+                        <span class="text-2xl font-bold w-10 text-center ${isLeader ? 'text-yellow-600' : 'text-green-700'}">${rank}.</span>
+                        ${icon}
+                        <span class="text-xl font-semibold flex-grow ${textColor}">${firm.name}</span>
+                        <span class="text-2xl font-extrabold green-bg text-white px-4 py-1 rounded-full shadow-lg">${firm.score}</span>
+                        ${badge}
+                    </div>
+                `;
+                leaderboardList.innerHTML += item;
+            });
+        }
+
+
+        /**
+         * Zpracuje hlasování (pomocí transakce) a odešle požadavek na server.
+         * @param {string} firmName - Název firmy.
+         * @param {HTMLElement} button - Tlačítko.
+         */
+        async function handleVote(firmName, button) {
+            if (!isAuthReady || votedFirm) return; // Zabráníme hlasování
+
+            // Deaktivujeme všechna tlačítka pro zamezení vícenásobného hlasování
+            voteOptions.querySelectorAll('button').forEach(btn => btn.disabled = true);
+            button.textContent = 'Odesílání...';
+
+            const scoresDocRef = doc(db, SCORES_DOC_PATH);
+            const userDocRef = doc(db, VOTE_STATUS_PATH, userId);
+
+            try {
+                // 1. Zavedeme transakci pro zajištění atomicity (vše proběhne, nebo nic)
+                await runTransaction(db, async (transaction) => {
+                    const scoresDoc = await transaction.get(scoresDocRef);
+                    const userDoc = await transaction.get(userDocRef);
+
+                    // 2. Kontrola, zda již uživatel nehlasoval
+                    if (userDoc.exists() && userDoc.data().votedFirm) {
+                        throw new Error("JIŽ_HLASOVAL");
+                    }
+
+                    // 3. Aktualizace skóre
+                    const currentScores = scoresDoc.exists() ? scoresDoc.data().scores : {};
+                    const newScore = (currentScores[firmName] || 0) + 1;
+                    
+                    currentScores[firmName] = newScore;
+                    
+                    // 4. Aktualizace dokumentu skóre (PUBLIC)
+                    transaction.set(scoresDocRef, { scores: currentScores });
+
+                    // 5. Zaznamenání hlasu uživatele (PRIVATE)
+                    transaction.set(userDocRef, { votedFirm: firmName, voteTime: new Date().toISOString() });
+                });
+
+                // Transakce byla úspěšná
+                votedFirm = firmName;
+                checkVoteStatus(); // Aktualizujeme zprávu na "Děkujeme"
+
+            } catch (error) {
+                // Zpracování chyb
+                if (error.message === "JIŽ_HLASOVAL") {
+                    console.warn("Uživatel se pokusil hlasovat znovu.");
+                    checkVoteStatus(); // Znovu načteme stav, který by měl být již hlasoval
+                } else {
+                    console.error("Transakce hlasování selhala:", error);
+                    // Zobrazíme chybovou zprávu
+                    voteMessage.className = 'mb-4 p-3 rounded-lg text-sm text-center bg-red-100 text-red-700';
+                    voteMessage.textContent = `Hlasování selhalo: ${error.message}`;
+                }
+                
+                // Znovu aktivujeme tlačítka, pokud nebyl důvod "JIŽ_HLASOVAL"
+                if (error.message !== "JIŽ_HLASOVAL") {
+                    voteOptions.querySelectorAll('button').forEach(btn => btn.disabled = false);
+                    button.textContent = firmName;
+                }
+            }
+        }
+
+        // --- Spuštění inicializace při načtení stránky ---
+        document.addEventListener('DOMContentLoaded', initializeFirebase);
+    </script>
+</body>
+</html>
